@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Personality Chatbot</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --muted:#9aa7bd;
+      --accent:#6ee7b7;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:linear-gradient(180deg,#071029 0%, #071a2b 100%);color:#e6eef6}
+    #app{max-width:1200px;margin:20px auto;padding:16px}
+    .topbar{display:flex;flex-direction:column;gap:6px}
+    .topbar h1{margin:0;font-size:20px}
+    .subtitle{margin:0;color:var(--muted)}
+    .main-grid{display:grid;grid-template-columns:1fr 320px;gap:18px;margin-top:18px}
+    .card{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    .chat-col{display:flex;flex-direction:column}
+    .chat-window{flex:1;min-height:420px;background:var(--glass);border-radius:12px;padding:12px;overflow:auto}
+    .message{margin:8px 0;max-width:78%;padding:10px;border-radius:12px}
+    .message.user{margin-left:auto;background:linear-gradient(90deg,#083344,#064957)}
+    .message.assistant{background:linear-gradient(90deg,#112c3a,#0b4451)}
+    .message .meta{font-size:12px;color:var(--muted);margin-bottom:6px}
+    .chat-form{display:flex;gap:8px;margin-top:12px}
+    .chat-form input{flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .chat-form button{padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:#022;cursor:pointer}
+    .side-col{display:flex;flex-direction:column;gap:12px}
+    .memory-card{min-height:140px}
+    .memory-block p{margin:6px 0;color:var(--muted)}
+    .profile-edit input{display:block;width:100%;margin-bottom:8px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent}
+    .profile-edit button{width:100%;padding:8px;border-radius:8px;border:none;background:#2aa3a0;color:#012;cursor:pointer}
+    /* Floating stack */
+    #floatingStack{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;align-items:center;gap:10px;z-index:9999}
+    .floating-memory{width:220px;max-height:220px;background:rgba(3,6,10,0.7);backdrop-filter:blur(6px);border-radius:12px;padding:10px;overflow:auto;color:var(--muted)}
+    .floating-avatar img{width:96px;height:96px;object-fit:cover;border-radius:18px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    .small { font-size: 13px; color: var(--muted) }
+    .controls { display:flex; gap:8px; margin-top:8px }
+    .btn { padding:8px 10px; border-radius:8px; border:none; cursor:pointer }
+    .btn.ghost { background:transparent; color:var(--muted); border:1px solid rgba(255,255,255,0.03) }
+    .btn.warn { background:#ffb4b4; color:#221 }
+    .btn.sec { background:#889aa3; color:#021 }
+    .modal {
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background:rgba(0,0,0,0.6); z-index:20000;
+    }
+    .modal-card{width:420px; background:var(--card); padding:16px;border-radius:12px}
+    @media (max-width:880px){
+      .main-grid{grid-template-columns:1fr}
+      .side-col{order:2}
+      .chat-col{order:1}
+      #floatingStack { right:12px; bottom:12px }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <h1>💬 Personality Chatbot</h1>
+      <p class="subtitle">Talk naturally — I’ll get to know you over time! 🧠</p>
+    </header>
+
+    <main class="main-grid">
+      <section class="chat-col">
+        <div id="chatWindow" class="chat-window"></div>
+
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" autocomplete="off" placeholder="Say something..." />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+
+      <aside class="side-col">
+        <div class="card memory-card">
+          <h3>🧠 Memory</h3>
+          <div id="memoryBlock" class="memory-block"></div>
+          <hr />
+          <div class="profile-edit">
+            <input id="nameInput" placeholder="Your name" />
+            <input id="interestsInput" placeholder="Interests (comma separated)" />
+            <input id="goalsInput" placeholder="Goals" />
+            <div class="controls">
+              <button id="saveProfile" class="btn sec">Save Profile</button>
+              <button id="clearMemory" class="btn ghost">Clear Memory</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card instructions">
+          <h4>Notes</h4>
+          <p class="small">This page makes requests directly to OpenAI from your browser using the key you provide locally. For public or production use, use a server-side proxy to keep your key secret.</p>
+          <div style="margin-top:8px">
+            <button id="manageKey" class="btn ghost">Manage API Key</button>
+            <button id="revokeAdvice" class="btn warn">I exposed a key — what now?</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Floating avatar + memory stack in bottom-right -->
+    <div id="floatingStack">
+      <div id="floatingMemory" class="floating-memory"></div>
+      <div id="avatarContainer" class="floating-avatar">
+        <img id="avatarImg" src="avatar_blink.gif" alt="avatar" />
+      </div>
+    </div>
+  </div>
+
+  <!-- API Key modal (hidden initially) -->
+  <div id="keyModal" class="modal" style="display:none">
+    <div class="modal-card">
+      <h3>OpenAI API Key</h3>
+      <p class="small">Paste your OpenAI API key here (starts with "sk-..."). It will be stored in your browser's <code>localStorage</code> if you choose to save it.</p>
+      <input id="apiKeyInput" placeholder="sk-..." style="width:100%;padding:10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;margin-top:8px" />
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="saveKeyBtn" class="btn sec">Save key</button>
+        <button id="useTempKeyBtn" class="btn ghost">Use temporarily</button>
+        <button id="closeKeyBtn" class="btn ghost">Close</button>
+      </div>
+      <div style="margin-top:8px">
+        <button id="clearKeyBtn" class="btn ghost">Clear stored key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Revoke advice modal -->
+  <div id="revokeModal" class="modal" style="display:none">
+    <div class="modal-card">
+      <h3>Key Exposure — Quick Steps</h3>
+      <ol style="padding-left:18px">
+        <li>Go to your OpenAI dashboard → API keys.</li>
+        <li>Revoke or delete the exposed key and create a new one.</li>
+        <li>Do NOT paste the new key in public chats or shared screenshots.</li>
+        <li>If you already shared the key, rotate any systems that used it.</li>
+      </ol>
+      <div style="text-align:right;margin-top:8px"><button id="closeRevoke" class="btn ghost">Close</button></div>
+    </div>
+  </div>
+
+  <script>
+    // LocalStorage keys
+    const LS_KEY = 'personality_chat_v1';
+    const LS_API_KEY = 'personality_chat_api_key_v1';
+
+    // DOM
+    const chatWindow = document.getElementById('chatWindow');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const memoryBlock = document.getElementById('memoryBlock');
+    const floatingMemory = document.getElementById('floatingMemory');
+
+    const nameInput = document.getElementById('nameInput');
+    const interestsInput = document.getElementById('interestsInput');
+    const goalsInput = document.getElementById('goalsInput');
+    const saveProfileBtn = document.getElementById('saveProfile');
+    const clearMemoryBtn = document.getElementById('clearMemory');
+
+    const keyModal = document.getElementById('keyModal');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const saveKeyBtn = document.getElementById('saveKeyBtn');
+    const useTempKeyBtn = document.getElementById('useTempKeyBtn');
+    const closeKeyBtn = document.getElementById('closeKeyBtn');
+    const clearKeyBtn = document.getElementById('clearKeyBtn');
+    const manageKeyBtn = document.getElementById('manageKey');
+    const revokeAdviceBtn = document.getElementById('revokeAdvice');
+    const revokeModal = document.getElementById('revokeModal');
+    const closeRevoke = document.getElementById('closeRevoke');
+
+    // state load/save
+    function loadState(){
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw) return { profile: { name:'', interests:'', personality:'', goals:'' }, history: [] };
+      try{ return JSON.parse(raw); } catch(e){ return { profile: { name:'', interests:'', personality:'', goals:'' }, history: [] }; }
+    }
+    function saveState(s){ localStorage.setItem(LS_KEY, JSON.stringify(s)); }
+
+    let state = loadState();
+
+    // API key helpers (do NOT echo any key back to chat)
+    function getStoredKey(){ return localStorage.getItem(LS_API_KEY) || ''; }
+    function setStoredKey(k){ if(!k) localStorage.removeItem(LS_API_KEY); else localStorage.setItem(LS_API_KEY, k); }
+
+    // UI renderers
+    function renderMemory(){
+      const p = state.profile;
+      memoryBlock.innerHTML = '';
+      addLine(memoryBlock, `Name: ${p.name || '—'}`);
+      addLine(memoryBlock, `Interests: ${p.interests || '—'}`);
+      addLine(memoryBlock, `Goals: ${p.goals || '—'}`);
+
+      floatingMemory.innerHTML = '';
+      if(p.name) addLine(floatingMemory, `Name: ${p.name}`);
+      if(p.interests) addLine(floatingMemory, `Likes: ${p.interests}`);
+      // pre-fill edit fields
+      nameInput.value = p.name || '';
+      interestsInput.value = p.interests || '';
+      goalsInput.value = p.goals || '';
+    }
+    function addLine(el, t){ const p = document.createElement('p'); p.textContent = t; el.appendChild(p); }
+
+    function renderHistory(){
+      chatWindow.innerHTML = '';
+      state.history.forEach(item => {
+        const div = document.createElement('div');
+        div.className = `message ${item.role}`;
+        if(item.role === 'assistant'){
+          const meta = document.createElement('div'); meta.className='meta'; meta.textContent='Assistant'; div.appendChild(meta);
+        }
+        div.appendChild(document.createTextNode(item.message));
+        chatWindow.appendChild(div);
+      });
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+
+    // Speech
+    function speakText(text){
+      if(!('speechSynthesis' in window)) return;
+      const utter = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      if(voices && voices.length){
+        const v = voices.find(v=>/female|woman|zira|susan|sophie/i.test(v.name));
+        if(v) utter.voice = v;
+      }
+      utter.rate = 1.0; window.speechSynthesis.speak(utter);
+    }
+
+    // Small local "learn_from_message" mimic
+    function localLearnChecks(txt){
+      const lower = txt.toLowerCase().trim();
+      if(lower.startsWith('my name is ')){
+        const name = txt.slice(11).split(' ')[0]; state.profile.name = capitalize(name); saveState(state); renderMemory();
+        return `Nice to meet you, ${state.profile.name}! I'll remember your name 😊`;
+      }
+      if(lower.includes('i like ')){
+        const part = txt.split(/i like /i)[1] || ''; const interest = capitalize(part.split(',')[0].trim());
+        if(interest){ state.profile.interests = [state.profile.interests, interest].filter(Boolean).join(', '); saveState(state); renderMemory(); return `Cool! I’ll remember that you like ${interest} 😄`; }
+      }
+      if(lower.includes('i want to become') || lower.includes('my goal is')){
+        const part = lower.includes('i want to become') ? txt.split(/i want to become/i)[1] : txt.split(/my goal is/i)[1];
+        const goal = capitalize((part||'').trim());
+        if(goal){ state.profile.goals = goal; saveState(state); renderMemory(); return `That’s awesome! I’ll remember that your goal is to become ${goal} 💪` }
+      }
+      // direct queries
+      if(lower.includes('what do i like')) return state.profile.interests ? `You told me you like ${state.profile.interests} 😄` : "You haven’t told me what you like yet! 😊";
+      if(lower.includes('what is my name') || lower.includes('who am i')) return state.profile.name ? `Your name is ${state.profile.name}! 😄` : "You haven’t told me your name yet!";
+      if(lower.includes('what is my goal')) return state.profile.goals ? `You said your goal is to become ${state.profile.goals} 💪` : "You haven’t shared your goal with me yet!";
+      return null;
+    }
+
+    // Chat -> OpenAI
+    async function callOpenAI(userInput){
+      const apiKey = getStoredKey() || tempKey;
+      if(!apiKey) throw new Error('No API key set. Use "Manage API Key" to paste it locally.');
+      // build context
+      const p = state.profile;
+      let context = '';
+      if(p.name) context += `This user is named ${p.name}. `;
+      if(p.interests) context += `They like ${p.interests}. `;
+      if(p.personality) context += `They have a ${p.personality} personality. `;
+      if(p.goals) context += `Their goal is to become ${p.goals}. `;
+      const recent = state.history.slice(-8).map(h => `${h.role}: ${h.message}`).join('\\n');
+      const prompt = `You are a friendly, empathetic AI friend who remembers details about the user.\\nKnown info: ${context}\\nRecent chat:\\n${recent}\\nUser: ${userInput}\\nAssistant:`;
+      const payload = {
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.7,
+        max_tokens: 800
+      };
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + apiKey
+        },
+        body: JSON.stringify(payload)
+      });
+      if(!res.ok){
+        const txt = await res.text();
+        throw new Error('OpenAI error: ' + txt);
+      }
+      const j = await res.json();
+      const reply = j.choices && j.choices[0] && (j.choices[0].message?.content || j.choices[0].text) ? (j.choices[0].message?.content || j.choices[0].text) : "Hmm, I couldn't form a reply.";
+      return reply.trim();
+    }
+
+    // form submit
+    let tempKey = ''; // ephemeral if user chooses not to save
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const txt = chatInput.value.trim(); if(!txt) return;
+      state.history.push({ role:'user', message: txt, timestamp: new Date().toISOString() });
+      saveState(state); renderHistory(); chatInput.value='';
+      // local checks
+      const immediate = localLearnChecks(txt);
+      if(immediate){
+        state.history.push({ role:'assistant', message: immediate, timestamp: new Date().toISOString() });
+        saveState(state); renderHistory(); speakText(immediate); return;
+      }
+      // placeholder
+      state.history.push({ role:'assistant', message: 'Thinking...', timestamp: new Date().toISOString() });
+      saveState(state); renderHistory();
+      try{
+        const reply = await callOpenAI(txt);
+        // replace last assistant stub
+        state.history[state.history.length-1].message = reply;
+        saveState(state); renderHistory(); speakText(reply);
+      }catch(err){
+        console.error(err);
+        state.history[state.history.length-1].message = "I'm having trouble connecting right now, but I remember you! 🙂";
+        saveState(state); renderHistory();
+        alert('Error: ' + err.message);
+      }
+    });
+
+    // profile controls
+    saveProfileBtn.addEventListener('click', ()=>{
+      state.profile.name = nameInput.value.trim();
+      state.profile.interests = interestsInput.value.trim();
+      state.profile.goals = goalsInput.value.trim();
+      saveState(state); renderMemory();
+    });
+    clearMemoryBtn.addEventListener('click', ()=>{
+      if(confirm('Clear all local memory (profile + chat history)?')){ state = { profile:{name:'',interests:'',personality:'',goals:''}, history:[] }; saveState(state); renderMemory(); renderHistory(); }
+    });
+
+    // Key modal controls
+    manageKeyBtn.addEventListener('click', ()=>{ apiKeyInput.value = getStoredKey() || ''; keyModal.style.display='flex'; });
+    closeKeyBtn.addEventListener('click', ()=>{ keyModal.style.display='none'; });
+    saveKeyBtn.addEventListener('click', ()=>{ const v = apiKeyInput.value.trim(); if(!v){ alert('Paste the key first'); return } setStoredKey(v); tempKey=''; alert('Key saved locally in this browser.'); keyModal.style.display='none'; });
+    useTempKeyBtn.addEventListener('click', ()=>{ const v = apiKeyInput.value.trim(); if(!v){ alert('Paste the key first'); return } tempKey = v; alert('Using key for this session only (not saved).'); keyModal.style.display='none'; });
+    clearKeyBtn.addEventListener('click', ()=>{ if(confirm('Remove saved API key from localStorage?')){ setStoredKey(''); alert('Stored key removed.'); } });
+
+    revokeAdviceBtn.addEventListener('click', ()=>{ revokeModal.style.display='flex'; });
+    closeRevoke.addEventListener('click', ()=>{ revokeModal.style.display='none'; });
+
+    // small helper
+    function capitalize(s){ if(!s) return s; return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    // initial render
+    renderMemory(); renderHistory();
+
+    // small UX: click avatar to open key modal
+    document.getElementById('avatarImg').addEventListener('click', ()=>{ manageKeyBtn.click(); });
+
+    // show key modal if there's no key at all (optional)
+    if(!getStoredKey()){
+      // do not force — open after a short delay
+      setTimeout(()=>{ keyModal.style.display='flex'; }, 700);
+    }
+  </script>
+</body>
+</html>

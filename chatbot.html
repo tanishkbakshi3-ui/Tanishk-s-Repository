@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Personality Chatbot</title>
+  <style>
+    body {
+      font-family: "Poppins", sans-serif;
+      background: #f2f3f5;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Chatbot container (bottom right) */
+    .chatbot {
+      position: fixed;
+      bottom: 100px;
+      right: 20px;
+      width: 360px;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+      transition: all 0.3s ease;
+    }
+
+    .chatbot.hidden {
+      display: none;
+    }
+
+    .chat-header {
+      background: #4a90e2;
+      color: white;
+      padding: 14px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 18px;
+    }
+
+    .chat-body {
+      height: 400px;
+      overflow-y: auto;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #f9fafc;
+    }
+
+    .chat-message {
+      padding: 10px 14px;
+      border-radius: 15px;
+      max-width: 80%;
+      line-height: 1.4;
+    }
+
+    .chat-message.user {
+      align-self: flex-end;
+      background: #daf1da;
+    }
+
+    .chat-message.bot {
+      align-self: flex-start;
+      background: #e5e7eb;
+    }
+
+    .chat-input-area {
+      display: flex;
+      border-top: 1px solid #ddd;
+      padding: 10px;
+      background: white;
+    }
+
+    .chat-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      padding: 10px;
+      font-size: 15px;
+      border-radius: 10px;
+      background: #f2f2f2;
+    }
+
+    button {
+      background: #4a90e2;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-left: 10px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      background: #357ABD;
+    }
+
+    /* Avatar (bottom right corner) */
+    .avatar {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transition: transform 0.3s ease;
+      z-index: 1100;
+    }
+
+    .avatar:hover {
+      transform: scale(1.05);
+    }
+
+    /* Memory popup */
+    .memory-box {
+      position: fixed;
+      bottom: 190px;
+      right: 400px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+      width: 250px;
+      padding: 15px;
+      display: none;
+      z-index: 1050;
+      transition: opacity 0.3s ease;
+    }
+
+    .memory-box h3 {
+      margin-top: 0;
+      font-size: 16px;
+      color: #333;
+    }
+
+    .memory-item {
+      font-size: 14px;
+      margin-bottom: 5px;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <!-- Avatar -->
+  <img src="avatar_blink.gif" alt="Avatar" class="avatar" id="avatar" />
+
+  <!-- Memory Popup -->
+  <div class="memory-box" id="memoryBox">
+    <h3>🧠 Memory</h3>
+    <div id="memoryContent"></div>
+  </div>
+
+  <!-- Chatbot UI -->
+  <div class="chatbot hidden" id="chatbot">
+    <div class="chat-header">💬 Personality Chatbot</div>
+    <div class="chat-body" id="chatBody"></div>
+    <div class="chat-input-area">
+      <input type="text" id="userInput" class="chat-input" placeholder="Say something..." />
+      <button id="sendBtn">Send</button>
+    </div>
+  </div>
+
+  <script>
+    const OPENAI_API_KEY = "xxxxxxxxxxxxxxxxxx"; // Replace with your key
+    const avatar = document.getElementById("avatar");
+    const chatbot = document.getElementById("chatbot");
+    const sendBtn = document.getElementById("sendBtn");
+    const userInput = document.getElementById("userInput");
+    const chatBody = document.getElementById("chatBody");
+    const memoryBox = document.getElementById("memoryBox");
+    const memoryContent = document.getElementById("memoryContent");
+
+    // Toggle chat visibility when clicking avatar
+    avatar.addEventListener("click", () => {
+      // Hide memory box if open
+      if (memoryBox.style.display === "block") {
+        memoryBox.style.display = "none";
+        return;
+      }
+
+      // Toggle chatbot visibility
+      chatbot.classList.toggle("hidden");
+    });
+
+    // Right-click avatar = show memory
+    avatar.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      memoryBox.style.display = memoryBox.style.display === "block" ? "none" : "block";
+      updateMemoryBox();
+    });
+
+    function updateMemoryBox() {
+      const name = localStorage.getItem("name") || "❌ Not set";
+      const interests = localStorage.getItem("interests") || "❌ Not set";
+      const goal = localStorage.getItem("goal") || "❌ Not set";
+
+      memoryContent.innerHTML = `
+        <div class="memory-item"><b>Name:</b> ${name}</div>
+        <div class="memory-item"><b>Likes:</b> ${interests}</div>
+        <div class="memory-item"><b>Goal:</b> ${goal}</div>
+      `;
+    }
+
+    function addMessage(role, text) {
+      const msg = document.createElement("div");
+      msg.className = `chat-message ${role}`;
+      msg.textContent = text;
+      chatBody.appendChild(msg);
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }
+
+    async function getAIResponse(userMsg) {
+      const context = getPersonalContext();
+      const fullPrompt = `
+        You are a friendly AI friend who remembers user info.
+        Known info: ${context}
+        User: ${userMsg}
+        Assistant:
+      `;
+
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${OPENAI_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [{ role: "user", content: fullPrompt }],
+        }),
+      });
+
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content?.trim() || "Hmm, something went wrong.";
+    }
+
+    function learnFromMessage(message) {
+      const lower = message.toLowerCase().trim();
+
+      if (lower.includes("what do i like")) {
+        const interests = localStorage.getItem("interests");
+        return interests ? `You told me you like ${interests} 😄` : "You haven’t told me what you like yet! 😊";
+      }
+
+      if (lower.includes("what is my name") || lower.includes("who am i")) {
+        const name = localStorage.getItem("name");
+        return name ? `Your name is ${name}! 😄` : "You haven’t told me your name yet!";
+      }
+
+      if (lower.includes("what is my goal") || lower.includes("what do i want to become")) {
+        const goal = localStorage.getItem("goal");
+        return goal ? `You said your goal is to become ${goal} 💪` : "You haven’t shared your goal with me yet!";
+      }
+
+      if (lower.includes("my name is")) {
+        const name = lower.split("my name is")[1].trim().split(" ")[0];
+        localStorage.setItem("name", name);
+        return `Nice to meet you, ${name}! I'll remember your name 😊`;
+      }
+
+      if (lower.startsWith("i like ")) {
+        const interest = lower.split("i like ")[1].trim();
+        if (!interest) return "Tell me what you like! 😄";
+        let old = localStorage.getItem("interests") || "";
+        if (old) old += ", ";
+        localStorage.setItem("interests", old + interest);
+        return `Cool! I’ll remember that you like ${interest} 😄`;
+      }
+
+      if (lower.includes("i want to become") || lower.includes("my goal is")) {
+        const goal = lower.split("become").pop().trim() || lower.split("my goal is").pop().trim();
+        if (!goal) return "Tell me your goal! 💪";
+        localStorage.setItem("goal", goal);
+        return `That’s awesome! I’ll remember that your goal is to become ${goal} 💪`;
+      }
+
+      return null;
+    }
+
+    function getPersonalContext() {
+      const name = localStorage.getItem("name") || "";
+      const interests = localStorage.getItem("interests") || "";
+      const goal = localStorage.getItem("goal") || "";
+      return `This user is named ${name}. They like ${interests}. Their goal is to become ${goal}.`;
+    }
+
+    async function handleSend() {
+      const userMsg = userInput.value.trim();
+      if (!userMsg) return;
+
+      addMessage("user", userMsg);
+      userInput.value = "";
+
+      const learned = learnFromMessage(userMsg);
+      if (learned) {
+        addMessage("bot", learned);
+        updateMemoryBox();
+      } else {
+        const aiReply = await getAIResponse(userMsg);
+        addMessage("bot", aiReply);
+      }
+    }
+
+    sendBtn.addEventListener("click", handleSend);
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleSend();
+    });
+  </script>
+</body>
+</html>
